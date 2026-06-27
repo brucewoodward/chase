@@ -1,5 +1,5 @@
-#!/usr/bin/env python
-#    chase 
+#!/usr/bin/env python3
+#    chase
 #    Copyright (C) 2003 Bruce Woodward
 
 #    chase is free software; you can redistribute it and/or modify
@@ -22,32 +22,28 @@ class CurrentChart:
         self.current = None
 
     def get(self, name):
-        if self.charts.has_key(name):
-            return self.charts[name]
-        else:
-            return None
-        
+        return self.charts.get(name, None)
+
     def get_current(self):
         if self.current:
-            return self.charts[self.current] # returns the ds object
+            return self.charts[self.current]
         else:
             return None
-        
-    def add(self, name, chart): # chart is actually the dataseries
+
+    def add(self, name, chart):
         self.charts[name] = chart
-        
+
     def set_current(self, name):
-        if self.charts.has_key(name):
+        if name in self.charts:
             self.current = name
         else:
-            raise "No such chart"
-        
+            raise KeyError("No such chart: %s" % name)
+
     def delete_current(self):
         c = self.get_current()
-        if c != None:
+        if c is not None:
             del self.charts[self.current]
-            charts= self.charts.keys()
-            charts.sort()
+            charts = sorted(self.charts.keys())
             if len(charts) != 0:
                 self.set_current(charts[0])
                 return charts[0]
@@ -55,7 +51,7 @@ class CurrentChart:
                 self.current = None
 
     def get_all(self):
-        return self.charts.keys()
+        return list(self.charts.keys())
 
     def get_current_name(self):
         return self.current

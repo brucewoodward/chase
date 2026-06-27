@@ -1,5 +1,5 @@
-#!/usr/bin/env python
-#    chase 
+#!/usr/bin/env python3
+#    chase
 #    Copyright (C) 2003 Bruce Woodward
 
 #    chase is free software; you can redistribute it and/or modify
@@ -18,9 +18,9 @@
 
 import Date
 
-class TradeDate(Date):
-    self __init__(self, tm = None):
-        self.date = Date.__init__(self, tm)
-# XXX todo. Over ride the __add__ and __sub__ methods so that they take into
-# account weekends (and later public holidays). Goal is to be able perform
-# date calculations on business days only.
+
+class TradeDate(Date.Date):
+    def __init__(self, tm=None):
+        Date.Date.__init__(self, tm)
+# XXX todo. Override __add__ and __sub__ to account for weekends (and later
+# public holidays) so date arithmetic operates on business days only.

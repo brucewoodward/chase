@@ -1,5 +1,5 @@
-#!/usr/bin/env python
-#    chase 
+#!/usr/bin/env python3
+#    chase
 #    Copyright (C) 2003 Bruce Woodward
 
 #    chase is free software; you can redistribute it and/or modify
@@ -16,10 +16,9 @@
 #    Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
 import os, re, array, sys
-#from CurrentChart import *
 
 
-def _strip_white_space(s): # expect a string as first arg
+def _strip_white_space(s):
     r = []
     for x in s:
         x = x.lstrip()
@@ -29,45 +28,42 @@ def _strip_white_space(s): # expect a string as first arg
 
 def load_data_file(dfile):
     """ Open dfile and parse contents.
-    Returns an array of tuples. (Header, list of values)
+    Returns a dict of {header: list_of_values}
     """
     p = open(dfile)
     lines = p.readlines()
-    # remove trailing newline char.
-    lines = map(lambda x: x[:-1], lines)
-    # read the header
-    i=0
-    max = len(lines)
-    header=''
-    while i < max:
-        if lines[i][0] == '#':
+    p.close()
+    lines = [x[:-1] for x in lines]
+    i = 0
+    maxlines = len(lines)
+    header = ''
+    while i < maxlines:
+        if lines[i] and lines[i][0] == '#':
+            i += 1
             continue
         else:
             header = lines[i]
             break
         i += 1
-    # now we have the header line
     title = _strip_white_space(re.split(',', header))
     values = []
     for x in range(len(title)):
         ar = array.array('d')
         values.append(ar)
-    i += 1    
-    while i < max:
-        v = lines[i].split(',');
+    i += 1
+    while i < maxlines:
+        v = lines[i].split(',')
         if len(v) != len(title):
-            raise "Bad data", i
+            raise ValueError("Bad data at line %d" % i)
         for x in range(len(title)):
             f = float(v[x])
             try:
                 values[x].append(f)
-            except:
-                print "i is %d and x is %d" % (i, x)
+            except Exception:
+                print("i is %d and x is %d" % (i, x))
                 sys.exit(1)
         i += 1
-    # build up return structure
     dset = {}
     for x in range(len(title)):
         dset[title[x]] = values[x]
     return dset
-

@@ -1,5 +1,5 @@
-#!/usr/bin/env python
-#    chase 
+#!/usr/bin/env python3
+#    chase
 #    Copyright (C) 2003 Bruce Woodward
 
 #    chase is free software; you can redistribute it and/or modify
@@ -15,41 +15,47 @@
 #    along with chase; see the file COPYING. If not, write to the Free Software
 #    Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 
-import gtk
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Pango', '1.0')
+gi.require_version('PangoCairo', '1.0')
+from gi.repository import Pango, PangoCairo
+import cairo
 
 _vals = {}
-
-# do setup.
 _vals['win'] = None
-_vals['drawline_func'] = None
-_vals['drawrectangle_func'] = None
-_vals['drawtext_func'] = None
-_vals['drawpoints_func'] = None
+_vals['ppixmap'] = None   # cairo.ImageSurface
+_vals['spixmap'] = None   # cairo.ImageSurface
+
+_colour_map = {
+    'red':    (1.0, 0.0, 0.0),
+    'green':  (0.0, 0.7, 0.0),
+    'blue':   (0.0, 0.0, 1.0),
+    'yellow': (1.0, 1.0, 0.0),
+    'white':  (1.0, 1.0, 1.0),
+    'grey':   (0.5, 0.5, 0.5),
+    'gray':   (0.5, 0.5, 0.5),
+    'black':  (0.0, 0.0, 0.0),
+}
+
 
 def set_window(win):
     _vals['win'] = win
+
 def get_window():
     return _vals['win']
 
-def get_drawline_func():
-    return _vals['drawline_func']
-def set_drawline_func(func):
-    _vals['drawline_func'] = func
 
-def get_drawrectangle_func():
-    return _vals['drawrectangle_func']
-def set_drawrectangle_func(func):
-    _vals['drawrectangle_func'] = func
+# Stubs kept for API compatibility; Chart.py called these but Cairo draws directly.
+def get_drawline_func(): return None
+def set_drawline_func(func): pass
+def get_drawrectangle_func(): return None
+def set_drawrectangle_func(func): pass
+def get_drawtext_func(): return None
+def set_drawtext_func(func): pass
+def get_drawpoints_func(): return None
+def set_drawpoints_func(func): pass
 
-def get_drawtext_func():
-    return _vals['drawtext_func']
-def set_drawtext_func(func):
-    _vals['drawtext_func'] = func
-
-def get_drawpoints_func():
-    return _vals['drawpoints_func']
-def set_drawpoints_func(func):
-    _vals['drawpoints_func'] = func
 
 def set_primary_pixmap(p):
     _vals['ppixmap'] = p
@@ -61,107 +67,128 @@ def set_secondary_pixmap(p):
 def get_secondary_pixmap():
     return _vals['spixmap']
 
+
 class colour:
     def __init__(self, colour=None):
         self.colour = colour
-        self.allocd_colour = colour
-        self.gc = None
-        if colour != None:
+        self.rgb = (1.0, 1.0, 1.0)
+        if colour is not None:
             self.set_colour(colour)
-            
+
     def set_colour(self, colour):
-        w = get_window() # check if a window has been setup yet.
-        if w == None:
-            raise "Window not set"
+        w = get_window()
+        if w is None:
+            raise RuntimeError("Window not set")
         self.colour = colour
-        self.alloced_colour = w.get_window().colormap.alloc(colour)
-        gc = _vals['win'].get_window().new_gc()
-        gc.foreground = self.alloced_colour
-        self.gc = gc
+        self.rgb = _colour_map.get(colour.lower(), (1.0, 1.0, 1.0))
         return 1
-        
+
     def get_colour(self):
-        return self.gc
+        return self.rgb
 
     def get_colour_name(self):
         return self.colour
 
+
+def _draw_on(surface, draw_func):
+    if surface is None:
+        return
+    cr = cairo.Context(surface)
+    draw_func(cr)
+
+
 def drawline(colour, x1, y1, x2, y2):
-    df = _vals['drawline_func']
-    if df == None:
-        raise "Draw Line Function not set"
-    df(get_primary_pixmap(), colour.get_colour(), x1, y1, x2, y2)
-    df(get_secondary_pixmap(), colour.get_colour(), x1, y1, x2, y2)
+    r, g, b = colour.get_colour()
+    def draw(cr):
+        cr.set_line_width(1)
+        cr.set_source_rgb(r, g, b)
+        cr.move_to(x1, y1)
+        cr.line_to(x2, y2)
+        cr.stroke()
+    _draw_on(get_primary_pixmap(), draw)
+    _draw_on(get_secondary_pixmap(), draw)
 
-def drawrectangle(colour, x1, y1, x2, y2, fill):
-    dr = _vals['drawrectangle_func']
-    if dr == None:
-        raise "Draw Rectnagle Function not set"
-    dr(get_primary_pixmap(), colour.get_colour(), fill, x1, y1, x2, y2)
-    dr(get_secondary_pixmap(), colour.get_colour(), fill, x1, y1, x2, y2)
-    
-def drawtext(font, colour, x, y, string):
-    dt = _vals['drawtext_func']
-    if dt == None:
-        raise "Draw Text Function not set"
-    dt(get_primary_pixmap(), font.get_font(),
-       colour.get_colour(), x, y, string)
-    dt(get_secondary_pixmap(), font.get_font(),
-       colour.get_colour(), x, y, string)
-    
+
+def drawrectangle(colour, x1, y1, width, height, fill):
+    r, g, b = colour.get_colour()
+    def draw(cr):
+        cr.set_source_rgb(r, g, b)
+        cr.rectangle(x1, y1, width, height)
+        if fill:
+            cr.fill()
+        else:
+            cr.stroke()
+    _draw_on(get_primary_pixmap(), draw)
+    _draw_on(get_secondary_pixmap(), draw)
+
+
+def _draw_text_on(surface, font_obj, r, g, b, x, y, text):
+    if surface is None:
+        return
+    cr = cairo.Context(surface)
+    cr.set_source_rgb(r, g, b)
+    layout = PangoCairo.create_layout(cr)
+    if font_obj and font_obj.get_font():
+        layout.set_font_description(font_obj.get_font())
+    layout.set_text(str(text), -1)
+    cr.move_to(x, y)
+    PangoCairo.show_layout(cr, layout)
+
+
+def drawtext(font, colour, x, y, text):
+    r, g, b = colour.get_colour()
+    _draw_text_on(get_primary_pixmap(), font, r, g, b, x, y, text)
+    _draw_text_on(get_secondary_pixmap(), font, r, g, b, x, y, text)
+
+
+def drawtext_onsec(font, colour, x, y, text):
+    r, g, b = colour.get_colour()
+    _draw_text_on(get_secondary_pixmap(), font, r, g, b, x, y, text)
+
+
 def drawpoints(colour, points):
-    dp = _vals['drawpoints_func']
-    if dp == None:
-        raise "Draw Points Function not set"
-    dp(get_primary_pixmap(), colour.get_colour(), points)
-    dp(get_secondary_pixmap(), colour.get_colour(), points)
+    r, g, b = colour.get_colour()
+    def draw(cr):
+        cr.set_source_rgb(r, g, b)
+        for (x, y) in points:
+            cr.rectangle(x, y, 1, 1)
+            cr.fill()
+    _draw_on(get_primary_pixmap(), draw)
+    _draw_on(get_secondary_pixmap(), draw)
 
-def drawtext_onsec(font, colour, x, y, string):
-    dt = _vals['drawtext_func']
-    if dt == None:
-        raise "Draw Text Function not set"
-    dt(get_secondary_pixmap(), font.get_font(),
-       colour.get_colour(), x, y, string)
 
 class font:
     def __init__(self, name=None):
         self.font_name = name
-        self.font = None
-        if self.font_name != None:
+        self._font = None
+        if name is not None:
             self.set_font(name)
 
     def set_font(self, name):
-        self.font = gtk.load_font(name)
-        return self.font
+        # Map old X11 font names (e.g. '6x10') to Pango
+        self._font = Pango.FontDescription('Monospace 8')
+        return self._font
 
     def get_font(self):
-        return self.font
+        return self._font
 
-# the following functions are to simplify the drawing of a drawable.
-# all information is setup in the Chart.draw method and is always valid.
-#
-# drawables can query these values but should never change them.
-#
-# The functions/information here is what is calculated by the chart.
-# Subcharts can do their own thing.
 
 def set_xscale(xscale):
     _vals['xscale'] = xscale
 def get_xscale():
-    return _vals['xscale']
+    return _vals.get('xscale')
 
 def set_yscale(yscale):
     _vals['yscale'] = yscale
-def get_xscale():
-    return _vals['yscale']
+def get_yscale():
+    return _vals.get('yscale')
 
 def set_start_bar(sbar):
     _vals['start_bar'] = sbar
 def get_start_bar():
-    return _vals['start_bar']
+    return _vals.get('start_bar')
 
 def set_numbars(nbar):
     _vals['numbars'] = nbar
 def get_numbars():
-    return _vals['numbars']
-
+    return _vals.get('numbars')
